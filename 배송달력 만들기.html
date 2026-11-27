@@ -67,6 +67,15 @@
   .lines .ln{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) 32px;gap:6px;margin-bottom:6px}
   .lines .ln input{padding:0 10px}
   main{padding:0;gap:16px}
+  /* 사이드바 스크롤바 숨김(스크롤은 그대로) · 설명 (i) 말풍선 */
+  aside,.hol{scrollbar-width:none;-ms-overflow-style:none}
+  aside::-webkit-scrollbar,.hol::-webkit-scrollbar{display:none}
+  aside h2,aside label.f{position:relative;display:flex;align-items:center;gap:6px}
+  aside h2.usage{margin:0}
+  .info{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;border:1.5px solid var(--sub);color:var(--sub);font:italic 700 11px/1 Georgia,"Times New Roman",serif;cursor:help;flex:none;outline:none}
+  .info:hover,.info:focus{border-color:var(--ink);color:var(--ink)}
+  .info-tip{display:none;position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:5;background:var(--ink);color:#fff;font:500 12px/1.6 "Pretendard",-apple-system,sans-serif;font-style:normal;padding:8px 10px;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.18);letter-spacing:0;text-align:left}
+  .info:hover .info-tip,.info:focus .info-tip{display:block}
   @media(max-width:1100px){.app{grid-template-columns:var(--wr-sidebar-w-mid,240px) minmax(0,1fr);gap:20px;padding:24px}}
   @media(max-width:900px){.app{grid-template-columns:var(--wr-sidebar-w-mid,240px) minmax(0,1fr)}aside{position:sticky;max-height:calc(100vh - 32px);border-right:1px solid var(--line);border-bottom:0}main{padding:0}}
   @media(max-width:760px){.app{display:flex;flex-direction:column;padding:20px}aside{position:static;max-height:none;border-right:0;padding:0}main{order:-1}}
@@ -80,7 +89,7 @@
 </header>
 <div class="app">
   <aside>
-    <p class="hint">날짜칸을 누르면 마감·재개·휴무를 고릅니다. 날짜칸을 끌면 그 기간이 배송휴무가 됩니다.</p>
+    <h2 class="usage">사용 방법 <span class="info" tabindex="0" role="button" aria-label="설명 보기">i<span class="info-tip" role="tooltip">날짜칸을 누르면 마감·재개·휴무를 고릅니다. 날짜칸을 끌면 그 기간이 배송휴무가 됩니다.</span></span></h2>
 
     <section>
       <h2>연월</h2>
@@ -89,30 +98,27 @@
         <input type="month" id="ym" class="grow">
         <button id="nextM" title="다음 달">▶</button>
       </div>
-      <label class="f">보여 줄 주</label>
+      <label class="f">보여 줄 주 <span class="info" tabindex="0" role="button" aria-label="설명 보기">i<span class="info-tip" role="tooltip">"자동"은 휴무·마감·재개가 있는 주만 보여 줍니다.</span></span></label>
       <div class="row">
         <select id="w0" class="grow"></select><span>~</span><select id="w1" class="grow"></select>
       </div>
-      <p class="hint">"자동"은 휴무·마감·재개가 있는 주만 보여 줍니다.</p>
     </section>
 
     <section>
-      <h2>제목</h2>
+      <h2>제목 <span class="info" tabindex="0" role="button" aria-label="설명 보기">i<span class="info-tip" role="tooltip">{월} 자리에 고른 달이 들어갑니다.</span></span></h2>
       <input type="text" id="title" style="width:100%">
-      <p class="hint">{월} 자리에 고른 달이 들어갑니다.</p>
       <div class="row" style="margin-top:6px"><label><input type="checkbox" id="rough"> 제목 거칠게</label></div>
     </section>
 
     <section>
-      <h2>하단 문구</h2>
+      <h2>하단 문구 <span class="info" tabindex="0" role="button" aria-label="설명 보기">i<span class="info-tip" role="tooltip">왼쪽 칸은 굵은 글씨, 오른쪽 칸은 보통 글씨입니다. 글을 고치면 자동 작성이 꺼집니다.</span></span></h2>
       <div class="row"><label><input type="checkbox" id="autoLines"> 휴무 기간으로 자동 작성</label></div>
       <div class="lines" id="lines"></div>
       <div class="row"><button class="small" id="addLine">+ 줄 추가</button></div>
-      <p class="hint">왼쪽 칸은 굵은 글씨, 오른쪽 칸은 보통 글씨입니다. 글을 고치면 자동 작성이 꺼집니다.</p>
     </section>
 
     <section>
-      <h2>공휴일 · 택배없는날</h2>
+      <h2>공휴일 · 택배없는날 <span class="info" tabindex="0" role="button" aria-label="설명 보기">i<span class="info-tip" role="tooltip">다시 적용하면 이 달에 직접 고친 날짜 설정이 지워집니다. 되돌리기(⌘Z)로 되살릴 수 있습니다.</span></span></h2>
       <div class="hol" id="holList"></div>
       <label class="f">휴일 직접 추가 (예: 택배없는날)</label>
       <div class="row">
@@ -120,7 +126,6 @@
         <button id="hAdd">추가</button>
       </div>
       <div class="row"><button id="reAuto">이 달 자동 휴무 다시 적용</button></div>
-      <p class="hint">다시 적용하면 이 달에 직접 고친 날짜 설정이 지워집니다. 되돌리기(⌘Z)로 되살릴 수 있습니다.</p>
     </section>
 
     <section>
@@ -136,7 +141,7 @@
     </section>
 
     <section>
-      <h2>저장 · 되돌리기</h2>
+      <h2>저장 · 되돌리기 <span class="info" tabindex="0" role="button" aria-label="설명 보기">i<span class="info-tip" role="tooltip">작업 내용은 이 브라우저에 자동 저장됩니다. 다른 컴퓨터로 옮길 때는 설정 파일을 쓰세요.</span></span></h2>
       <div class="row">
         <button id="undo">↶ 되돌리기 ⌘Z</button>
         <button id="redo">↷ 다시 ⇧⌘Z</button>
@@ -146,7 +151,6 @@
         <button id="importBtn">설정 불러오기</button>
         <input type="file" id="importFile" accept=".json,application/json" hidden>
       </div>
-      <p class="hint">작업 내용은 이 브라우저에 자동 저장됩니다. 다른 컴퓨터로 옮길 때는 설정 파일을 쓰세요.</p>
     </section>
   </aside>
 
