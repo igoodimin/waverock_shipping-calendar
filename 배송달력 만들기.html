@@ -502,7 +502,7 @@ function layout(fmt, nRows, nLines){
   let k = 1;
   const t1 = total(1);
   if (t1 > fmt.H - 2*margin) k = (fmt.H - 2*margin) / t1;
-  const top = centerRef - total(k)/2;
+  const top = (fmt.H - total(k))/2; // 캔버스 세로 가운데
   const S = s*k;
   const L = {
     S, k,
