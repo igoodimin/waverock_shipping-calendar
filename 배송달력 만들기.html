@@ -580,8 +580,6 @@ function render(target, fmtKey){
 
   // 휴무 막대
   const prevD = s => iso(addDays(pIso(s), -1)), nextD = s => iso(addDays(pIso(s), 1));
-  const firstCell = rows.flat().find(Boolean);
-  const mixed = rows.flat().some(x => x && ymOf(x)!==mkey(st.y, st.m));
   const isOther = x => ymOf(x) !== mkey(st.y, st.m);
   const oc = (x, color) => x && isOther(x) && color.toLowerCase()!==BASE.white ? muteColor(color) : color; // 다른 달이면 차분한 색
   const barH = B.barH*S, capR = barH/2, flat = B.barFlat*S;
@@ -622,7 +620,7 @@ function render(target, fmtKey){
       const info = getInfo(s, st) || {type:'none', label:''};
       const date = pIso(s), d = date.getDate();
       const other = ymOf(s) !== mkey(st.y, st.m);
-      const numTxt = (mixed && d===1) || (other && s===firstCell) ? `${date.getMonth()+1}/${d}` : String(d);
+      const numTxt = String(d);
       let col = look.black;
       if (c===0 || isHoliday(date)) col = look.red; else if (c===6) col = look.blue;
       if (info.type==='close'){
