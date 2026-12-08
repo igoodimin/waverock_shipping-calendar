@@ -317,15 +317,21 @@ function ensureMonth(y, m){
 }
 /* 날짜(ISO)별 칸 정보 — 다른 달 날짜는 그 달 정보에 적는다 */
 const ymOf = s => s.slice(0,7);
-function monthFor(s, st){
+// 아직 만든 적 없는 달은 저장하지 않고 공휴일 기본값만 빌려 본다 (보기 전용)
+const peekCache = new Map();
+function monthFor(s, st, create){
   const k = ymOf(s);
   if (st && mkey(st.y, st.m)===k) return st;
-  if (!store.months[k]){ const d = pIso(s); store.months[k] = newMonth(d.getFullYear(), d.getMonth()+1); }
-  return store.months[k];
+  if (store.months[k]) return store.months[k];
+  const d = pIso(s);
+  if (create){ store.months[k] = newMonth(d.getFullYear(), d.getMonth()+1); return store.months[k]; }
+  const ck = k + JSON.stringify(store.global.custom);
+  if (!peekCache.has(ck)) peekCache.set(ck, {days: autoDays(d.getFullYear(), d.getMonth()+1)});
+  return peekCache.get(ck);
 }
 function getInfo(s, st){ return s ? monthFor(s, st).days[+s.slice(8)] : undefined; }
 function setInfo(s, info){
-  const mo = monthFor(s); const d = +s.slice(8);
+  const mo = monthFor(s, null, true); const d = +s.slice(8);
   if (info) mo.days[d] = info; else delete mo.days[d];
   if (mo !== M() && mo.autoLines) mo.lines = autoLines(mo);
 }
@@ -342,7 +348,16 @@ function offRanges(st){
     if (!off && a!==null){ out.push([a, prev]); a = null; }
     prev = s;
   }
-  return out;
+  // 보이는 칸 밖으로 이어지는 휴무는 끝까지 넓히고,
+  // 이 달에 걸치지 않으면서 일부만 보이는 기간(앞뒤 빈칸에 걸친 다른 달 휴무)은 문구에서 뺀다
+  const ym = mkey(st.y, st.m);
+  return out.map(([x, y]) => {
+    let fx = x, fy = y;
+    for (let i=0; i<60; i++){ const p = iso(addDays(pIso(fx), -1)); if (T(p, st)!=='off') break; fx = p; }
+    for (let i=0; i<60; i++){ const n = iso(addDays(pIso(fy), 1)); if (T(n, st)!=='off') break; fy = n; }
+    const touches = fx.slice(0,7) <= ym && fy.slice(0,7) >= ym;
+    return (touches || (fx===x && fy===y)) ? [fx, fy] : null;
+  }).filter(Boolean);
 }
 function autoLines(st){
   return offRanges(st).map(([a,b]) => {
@@ -381,14 +396,8 @@ function shownWeeks(st){
   const i0 = wIdx(st.w0, W), i1 = wIdx(st.w1, W);
   if (i0!=null) a = i0; if (i1!=null) b = i1;
   if (b<a) b = a;
-  // 이 달 밖 날짜는 기간을 이 달 밖으로 넓힌 쪽만 보여 준다
-  const showBefore = a < ma, showAfter = b > mb;
-  const ym = mkey(st.y, st.m);
-  const vis = weeks.map(w => w.map(s => {
-    const k = s.slice(0,7); if (k===ym) return s;
-    return (k < ym ? showBefore : showAfter) ? s : null;
-  }));
-  return {weeks: vis, a, b, W};
+  // 이 달 앞뒤 빈칸에도 이전·다음 달 날짜를 채워 보여 준다
+  return {weeks, a, b, W};
 }
 
 /* ───────── 저장 · 되돌리기 ───────── */
@@ -798,7 +807,7 @@ function applyOffRange(a, b){
     });
     if (!ds.some(s => getInfo(s).label)){
       const pick = ds.find(s => !isWeekend(pIso(s))) || ds[0];
-      getInfo(pick).label = DEFAULT_LABEL.off; setInfo(pick, getInfo(pick));
+      setInfo(pick, {...getInfo(pick), label: DEFAULT_LABEL.off});
     }
   });
 }
@@ -926,8 +935,8 @@ function bind(){
     [...$('popTypes').children].forEach(b => b.classList.toggle('on', b.dataset.t===t));
     $('popLabel').value = t==='none' ? '' : DEFAULT_LABEL[t]; $('popLabel').disabled = t==='none';
   };
-  $('popLabel').oninput = () => { const d = popDay; if (d===null) return; change(() => { const i = getInfo(d); if (i){ i.label = $('popLabel').value; setInfo(d, i); } }, true); };
-  $('popDefault').onclick = () => { const d = popDay; if (d===null || !getInfo(d)) return; change(() => { const i = getInfo(d); i.label = DEFAULT_LABEL[i.type]; setInfo(d, i); }); $('popLabel').value = getInfo(d).label; };
+  $('popLabel').oninput = () => { const d = popDay; if (d===null) return; change(() => { const i = getInfo(d); if (i) setInfo(d, {...i, label: $('popLabel').value}); }, true); };
+  $('popDefault').onclick = () => { const d = popDay; if (d===null || !getInfo(d)) return; change(() => { const i = getInfo(d); setInfo(d, {...i, label: DEFAULT_LABEL[i.type]}); }); $('popLabel').value = getInfo(d).label; };
   $('popClose').onclick = closePop;
   document.addEventListener('pointerdown', e => { if ($('pop').style.display==='block' && !$('pop').contains(e.target) && e.target !== cv) closePop(); });
 
