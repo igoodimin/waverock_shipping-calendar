@@ -113,6 +113,7 @@
         <button class="small" data-wk="b+" title="끝을 1주 뒤로">뒤로 1주 ▶</button>
       </div>
       <div class="row wk"><button class="small" data-wk="auto">자동으로</button></div>
+      <div class="row"><label><input type="checkbox" id="otherBg"> 다른 달 칸 회색 배경</label></div>
     </section>
 
     <section>
@@ -228,8 +229,16 @@ const B = {
   truckW:203, numSize:100, numSx:0.89, headSize:96, headSx:0.91, headDx:-10, labelSize:58, holSize:42, holOff:128, titleSize:137, titleDx:-38, textSize:67.5, textGlyphH:66,
 };
 const BASE = {bg:'#f5f5f5', grid:'#dcdcdc', ring:'#a7a7a7', headText:'#ecebe6', white:'#ffffff', lift:21};
-const LOOK_DEFAULT = {red:'#f72323', blue:'#00b7ff', black:'#000000', tex:1, rough:true};
+const LOOK_DEFAULT = {red:'#f72323', blue:'#00b7ff', black:'#000000', tex:1, rough:true, otherBg:false};
 const TRUCK_PATH = 'M62.79,9.68h11.62s14.71,0,14.71,0c.64,0,1.17-.53,1.17-1.17v-.52c0-.64-.53-1.17-1.17-1.17h-30.85s-.04,0-.06,0h-.08c-.64,0-1.17-.53-1.17-1.17s.53-1.17,1.17-1.17h16.28s6.34,0,6.34,0c.64,0,1.17-.53,1.17-1.17v-.52c0-.64-.53-1.17-1.17-1.17h-6.34V0H23.23s.27,8.91.14,8.78h-12.02L0,19.72v13.91l1.76,1.89h2.17c0-.07-.01-.13-.01-.2,0-4.14,3.36-7.5,7.5-7.5s7.5,3.36,7.5,7.5c0,.07,0,.13-.01.2h34.12c0-.07-.01-.13-.01-.2,0-4.14,3.36-7.5,7.5-7.5s7.5,3.36,7.5,7.5c0,.07,0,.13-.01.2h4.54l1.89-1.89v-11.2h-9.19c-.64,0-1.17-.53-1.17-1.17s.53-1.17,1.17-1.17h9.19s14.71,0,14.71,0c.64,0,1.17-.53,1.17-1.17v-.52c0-.64-.53-1.17-1.17-1.17h-29.04c-.61-.03-1.11-.54-1.11-1.16s.53-1.17,1.17-1.17h14.26s7.62,0,7.62,0c.64,0,1.17-.53,1.17-1.17v-.52c0-.64-.53-1.17-1.17-1.17h-19.31c-.61-.03-1.11-.54-1.11-1.16s.53-1.17,1.17-1.17ZM20.93,19.45H5.27l6.75-7.16h8.91v7.16Z';
+// 다른 달 날짜 칸: 채도(sat 0~1, 0이면 회색)와 밝기(light 0~1, 배경색 쪽으로 섞는 정도), 회색 칸 배경색(cellBg, '다른 달 칸 회색 배경'을 켰을 때)
+const OTHER_LOOK = {sat:1, light:0.35, cellBg:'#ebebeb'};
+function muteColor(hex){
+  const n = parseInt(hex.slice(1), 16), c = [n>>16 & 255, n>>8 & 255, n & 255];
+  const g = 0.299*c[0] + 0.587*c[1] + 0.114*c[2], bg = 245;
+  return '#' + c.map(v => { v = g + (v-g)*OTHER_LOOK.sat; v = v + (bg-v)*OTHER_LOOK.light; return pad2h(Math.round(v)); }).join('');
+}
+const pad2h = v => Math.max(0, Math.min(255, v)).toString(16).padStart(2,'0');
 const TRUCK_VB = {w:90.29, h:41.98};
 
 /* ───────── 날짜 도구 ───────── */
@@ -534,6 +543,10 @@ function render(target, fmtKey){
 
   // 배경
   ctx.fillStyle = BASE.bg; ctx.fillRect(0,0,fmt.W,fmt.H);
+  if (look.otherBg && OTHER_LOOK.cellBg){ // 다른 달 칸 배경
+    ctx.fillStyle = OTHER_LOOK.cellBg;
+    rows.forEach((ds, r) => ds.forEach((x, c) => { if (x && ymOf(x)!==mkey(st.y, st.m)) ctx.fillRect(L.x0 + c*L.colW, L.rowsTop + r*L.rowH, L.colW, L.rowH); }));
+  }
 
   // 격자선
   ctx.fillStyle = BASE.grid;
@@ -556,8 +569,8 @@ function render(target, fmtKey){
   const prevD = s => iso(addDays(pIso(s), -1)), nextD = s => iso(addDays(pIso(s), 1));
   const firstCell = rows.flat().find(Boolean);
   const mixed = rows.flat().some(x => x && ymOf(x)!==mkey(st.y, st.m));
-  const OTHER_ALPHA = 0.4; // 다른 달 날짜 진하기
   const isOther = x => ymOf(x) !== mkey(st.y, st.m);
+  const oc = (x, color) => x && isOther(x) && color.toLowerCase()!==BASE.white ? muteColor(color) : color; // 다른 달이면 차분한 색
   const barH = B.barH*S, capR = barH/2, flat = B.barFlat*S;
   ctx.fillStyle = look.red;
   rows.forEach((ds, r) => {
@@ -573,7 +586,7 @@ function render(target, fmtKey){
       const contR = e===6 ? (r<rows.length-1 && rows[r+1][0] && T(nextD(d1), st)==='off') : (ds[e+1] && T(ds[e+1], st)==='off');
       const xs = L.x0 + (c+.5)*L.colW - flat, xe = L.x0 + (e+.5)*L.colW + flat;
       const left = contL ? L.x0 + c*L.colW : xs, right = contR ? L.x0 + (e+1)*L.colW : xe;
-      ctx.globalAlpha = isOther(d0) ? OTHER_ALPHA : 1;
+      ctx.fillStyle = oc(d0, look.red);
       ctx.beginPath();
       if (contL) { ctx.moveTo(left, cy-capR); } else { ctx.moveTo(left, cy-capR); }
       ctx.lineTo(right, cy-capR);
@@ -581,7 +594,6 @@ function render(target, fmtKey){
       ctx.lineTo(left, cy+capR);
       if (contL) { ctx.lineTo(left, cy-capR); } else { ctx.arc(left, cy, capR, Math.PI/2, Math.PI*1.5); }
       ctx.closePath(); ctx.fill();
-      ctx.globalAlpha = 1;
       c = e+1;
     }
   });
@@ -598,22 +610,21 @@ function render(target, fmtKey){
       const date = pIso(s), d = date.getDate();
       const other = ymOf(s) !== mkey(st.y, st.m);
       const numTxt = (mixed && d===1) || (other && s===firstCell) ? `${date.getMonth()+1}/${d}` : String(d);
-      ctx.globalAlpha = other ? OTHER_ALPHA : 1;
       let col = look.black;
       if (c===0 || isHoliday(date)) col = look.red; else if (c===6) col = look.blue;
       if (info.type==='close'){
-        ctx.fillStyle = look.black; ctx.beginPath(); ctx.arc(cx, cy, B.circleR*S, 0, Math.PI*2); ctx.fill(); col = BASE.white;
+        ctx.fillStyle = oc(s, look.black); ctx.beginPath(); ctx.arc(cx, cy, B.circleR*S, 0, Math.PI*2); ctx.fill(); col = BASE.white;
       } else if (info.type==='resume'){
-        ctx.strokeStyle = BASE.ring; ctx.lineWidth = B.ringW*S; ctx.beginPath(); ctx.arc(cx, cy, B.ringR*S, 0, Math.PI*2); ctx.stroke();
+        ctx.strokeStyle = oc(s, BASE.ring); ctx.lineWidth = B.ringW*S; ctx.beginPath(); ctx.arc(cx, cy, B.ringR*S, 0, Math.PI*2); ctx.stroke();
       } else if (info.type==='off') col = BASE.white;
       ctx.font = `${B.numSize*S}px ${fontStack(FONT.num)}`; ctx.textAlign = 'center';
-      ctx.fillStyle = col; fillTextSx(ctx, numTxt, cx, cy + (nb.asc - nb.desc)/2, B.numSx);
+      ctx.fillStyle = oc(s, col); fillTextSx(ctx, numTxt, cx, cy + (nb.asc - nb.desc)/2, B.numSx);
       // 공휴일 이름 (날짜 밑, Regular)
       const hn = holidayName(iso(date));
       if (hn){
         ctx.font = `${B.holSize*S}px ${fontStack(FONT.reg)}`;
         const hb = textBox(ctx, '가'), fit = Math.min(1, L.colW*0.9 / ctx.measureText(hn).width);
-        ctx.fillStyle = look.red;
+        ctx.fillStyle = oc(s, look.red);
         fillTextSx(ctx, hn, cx, cy + B.holOff*S + (hb.asc - hb.desc)/2, fit);
       }
       // 칸 안 글자
@@ -621,7 +632,7 @@ function render(target, fmtKey){
       if (label.length && label.some(l => l.trim())){
         ctx.font = `${B.labelSize*S}px ${fontStack(FONT.eb)}`;
         const lb = textBox(ctx, '가');
-        ctx.fillStyle = info.type==='off' ? look.red : look.black;
+        ctx.fillStyle = oc(s, info.type==='off' ? look.red : look.black);
         const lc = cy + B.labelOff*S;
         label.forEach((t, i) => {
           const y = lc + (i - (label.length-1)/2)*B.labelPitch*S;
@@ -630,8 +641,6 @@ function render(target, fmtKey){
       }
     });
   });
-
-  ctx.globalAlpha = 1;
 
   // 하단 선
   ctx.fillStyle = look.black;
@@ -732,7 +741,7 @@ function syncForm(){
     $('ym').innerHTML = opts.map(([y,m]) => `<option value="${mkey(y,m)}">${y}년 ${m}월</option>`).join('');
     $('ym').value = mkey(st.y, st.m); }
   $('title').value = g.title;
-  $('rough').checked = g.look.rough;
+  $('rough').checked = g.look.rough; $('otherBg').checked = !!g.look.otherBg;
   $('cRed').value = g.look.red; $('cBlue').value = g.look.blue; $('cBlack').value = g.look.black;
   $('tex').value = g.look.tex; $('texV').textContent = Math.round(g.look.tex*100)+'%';
   [...$('tabs').children].forEach(b => b.classList.toggle('on', b.dataset.k === g.fmt));
@@ -832,6 +841,7 @@ function bind(){
 
   $('title').oninput = () => change(() => { store.global.title = $('title').value; }, true);
   $('rough').onchange = () => change(() => { store.global.look.rough = $('rough').checked; });
+  $('otherBg').onchange = () => change(() => { store.global.look.otherBg = $('otherBg').checked; });
 
   $('autoLines').onchange = () => change(() => { M().autoLines = $('autoLines').checked; });
   $('lines').addEventListener('input', e => {
@@ -948,7 +958,7 @@ async function start(){
     const c = $('cv'); document.body.innerHTML = ''; document.body.style.margin = 0; document.body.appendChild(c);
     c.style.width = c.width+'px'; c.style.height = c.height+'px';
   }
-  window.__shipcal = {render, FORMATS, store: () => store};
+  window.__shipcal = {render, FORMATS, store: () => store, OTHER_LOOK};
 }
 start().catch(e => { $('loading').textContent = '불러오기에 실패했습니다: ' + e.message + ' (assets.js가 같은 폴더에 있는지 확인하세요)'; });
 })();
