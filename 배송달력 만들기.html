@@ -63,6 +63,8 @@
   button:hover{background:var(--wr-soft-hover,#e2e2e2)}
   button.primary,button.on,.tabs button.on,#pop .types button.on{background:var(--accent);color:var(--wr-accent-ink,#fff)}
   button.small{min-height:32px;padding:0 10px;font-size:12px}
+  .row.wk button{flex:1}
+  #w0,#w1{padding:0 4px 0 8px;font-size:13px}
   .row{gap:8px;margin-bottom:8px}
   .lines .ln{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) 32px;gap:6px;margin-bottom:6px}
   .lines .ln input{padding:0 10px}
@@ -102,6 +104,15 @@
       <div class="row">
         <select id="w0" class="grow"></select><span>~</span><select id="w1" class="grow"></select>
       </div>
+      <div class="row wk">
+        <button class="small" data-wk="a-" title="시작을 1주 앞으로">◀ 앞으로 1주</button>
+        <button class="small" data-wk="a+" title="시작에서 1주 빼기">앞에서 1주 빼기</button>
+      </div>
+      <div class="row wk">
+        <button class="small" data-wk="b-" title="끝에서 1주 빼기">뒤에서 1주 빼기</button>
+        <button class="small" data-wk="b+" title="끝을 1주 뒤로">뒤로 1주 ▶</button>
+      </div>
+      <div class="row wk"><button class="small" data-wk="auto">자동으로</button></div>
     </section>
 
     <section>
@@ -227,6 +238,7 @@ const iso = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`
 const addDays = (d,n) => new Date(d.getFullYear(), d.getMonth(), d.getDate()+n);
 const dim = (y,m) => new Date(y, m, 0).getDate(); // m: 1~12
 const mkey = (y,m) => `${y}-${pad(m)}`;
+const pIso = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
 const fmtMD = d => `${d.getMonth()+1}/${d.getDate()}(${WD[d.getDay()]})`;
 
 /* ───────── 상태 ───────── */
@@ -290,24 +302,41 @@ function ensureMonth(y, m){
   if (!store.months[k]) store.months[k] = newMonth(y,m);
   store.cur = k;
 }
+/* 날짜(ISO)별 칸 정보 — 다른 달 날짜는 그 달 정보에 적는다 */
+const ymOf = s => s.slice(0,7);
+function monthFor(s, st){
+  const k = ymOf(s);
+  if (st && mkey(st.y, st.m)===k) return st;
+  if (!store.months[k]){ const d = pIso(s); store.months[k] = newMonth(d.getFullYear(), d.getMonth()+1); }
+  return store.months[k];
+}
+function getInfo(s, st){ return s ? monthFor(s, st).days[+s.slice(8)] : undefined; }
+function setInfo(s, info){
+  const mo = monthFor(s); const d = +s.slice(8);
+  if (info) mo.days[d] = info; else delete mo.days[d];
+  if (mo !== M() && mo.autoLines) mo.lines = autoLines(mo);
+}
+const T = (s, st) => { const i = getInfo(s, st); return i ? i.type : 'none'; };
 
 /* 휴무 기간 → 하단 문구 */
 function offRanges(st){
-  const out = []; const n = dim(st.y, st.m); let a = null;
-  for (let d=1; d<=n+1; d++){
-    const off = d<=n && st.days[d] && st.days[d].type==='off';
-    if (off && a===null) a = d;
-    if (!off && a!==null){ out.push([a, d-1]); a = null; }
+  const {weeks, a: wa, b: wb} = shownWeeks(st);
+  const cells = weeks.slice(wa, wb+1).flat().filter(Boolean);
+  const out = []; let a = null, prev = null;
+  for (const s of cells.concat([null])){
+    const off = s && T(s, st)==='off';
+    if (off && a===null) a = s;
+    if (!off && a!==null){ out.push([a, prev]); a = null; }
+    prev = s;
   }
   return out;
 }
 function autoLines(st){
   return offRanges(st).map(([a,b]) => {
-    const da = new Date(st.y, st.m-1, a), db = new Date(st.y, st.m-1, b);
+    const da = pIso(a), db = pIso(b);
     let r = addDays(db,1);
     for (let i=0; i<30; i++){
-      const inM = r.getMonth()===st.m-1;
-      const off = isWeekend(r) || isHoliday(r) || (inM && st.days[r.getDate()] && st.days[r.getDate()].type==='off');
+      const off = isWeekend(r) || isHoliday(r) || T(iso(r), st)==='off';
       if (!off) break; r = addDays(r,1);
     }
     const span = a===b ? fmtMD(da) : `${fmtMD(da)}~${fmtMD(db)}`;
@@ -316,25 +345,37 @@ function autoLines(st){
 }
 
 /* 주 계산 */
-function weeksOf(st){
-  const off = new Date(st.y, st.m-1, 1).getDay(); const n = dim(st.y, st.m);
-  const count = Math.ceil((off+n)/7); const weeks = [];
-  for (let w=0; w<count; w++){
-    const ds = [];
-    for (let c=0; c<7; c++){ const d = w*7+c-off+1; ds.push(d>=1 && d<=n ? d : null); }
-    weeks.push(ds);
-  }
-  return weeks;
+// 고를 수 있는 주: 이전 달 마지막 2주 ~ 다음 달 끝. 각 주는 ISO 날짜 7개
+function allWeeks(st){
+  const first = new Date(st.y, st.m-1, 1), lastNext = new Date(st.y, st.m+1, 0);
+  const mStart = addDays(first, -first.getDay());
+  let d = addDays(mStart, -14); const weeks = [];
+  while (d <= lastNext){ weeks.push(Array.from({length:7}, (_, c) => iso(addDays(d, c)))); d = addDays(d, 7); }
+  const inM = s => s.slice(0,7)===mkey(st.y, st.m);
+  const ma = weeks.findIndex(w => w.some(inM)), mb = weeks.length-1 - [...weeks].reverse().findIndex(w => w.some(inM));
+  return {weeks, ma, mb, inM};
+}
+function wIdx(v, W){ // 저장값(주 시작 날짜, 또는 예전의 이 달 주 번호) → 목록 번호
+  if (v==null || v==='auto') return null;
+  if (/^\d+$/.test(v)) return Math.min(W.ma + +v, W.mb);
+  const i = W.weeks.findIndex(w => w[0]===v); return i<0 ? null : i;
 }
 function shownWeeks(st){
-  const weeks = weeksOf(st);
-  const marked = weeks.map(ds => ds.some(d => d && st.days[d] && st.days[d].type!=='none'));
+  const W = allWeeks(st), {weeks, ma, mb, inM} = W;
+  const marked = weeks.map((w, i) => i>=ma && i<=mb && w.some(s => inM(s) && T(s, st)!=='none'));
   let a = marked.indexOf(true), b = marked.lastIndexOf(true);
-  if (a<0){ a = 0; b = weeks.length-1; }
-  if (st.w0!=='auto') a = Math.min(+st.w0, weeks.length-1);
-  if (st.w1!=='auto') b = Math.min(+st.w1, weeks.length-1);
+  if (a<0){ a = ma; b = mb; }
+  const i0 = wIdx(st.w0, W), i1 = wIdx(st.w1, W);
+  if (i0!=null) a = i0; if (i1!=null) b = i1;
   if (b<a) b = a;
-  return {weeks, a, b};
+  // 이 달 밖 날짜는 기간을 이 달 밖으로 넓힌 쪽만 보여 준다
+  const showBefore = a < ma, showAfter = b > mb;
+  const ym = mkey(st.y, st.m);
+  const vis = weeks.map(w => w.map(s => {
+    const k = s.slice(0,7); if (k===ym) return s;
+    return (k < ym ? showBefore : showAfter) ? s : null;
+  }));
+  return {weeks: vis, a, b, W};
 }
 
 /* ───────── 저장 · 되돌리기 ───────── */
@@ -512,20 +553,21 @@ function render(target, fmtKey){
   });
 
   // 휴무 막대
-  const dayAt = (r,c) => rows[r][c];
-  const T = d => d && st.days[d] ? st.days[d].type : 'none';
+  const prevD = s => iso(addDays(pIso(s), -1)), nextD = s => iso(addDays(pIso(s), 1));
+  const firstCell = rows.flat().find(Boolean);
+  const mixed = rows.flat().some(x => x && ymOf(x)!==mkey(st.y, st.m));
   const barH = B.barH*S, capR = barH/2, flat = B.barFlat*S;
   ctx.fillStyle = look.red;
   rows.forEach((ds, r) => {
     const cy = L.rowsTop + r*L.rowH + B.numOff*S;
     let c = 0;
     while (c < 7){
-      if (T(ds[c]) !== 'off'){ c++; continue; }
-      let e = c; while (e+1<7 && T(ds[e+1])==='off') e++;
+      if (!ds[c] || T(ds[c], st) !== 'off'){ c++; continue; }
+      let e = c; while (e+1<7 && ds[e+1] && T(ds[e+1], st)==='off') e++;
       const d0 = ds[c], d1 = ds[e];
       // 주를 넘어 이어지면 그쪽 끝은 각지게
-      const contL = c===0 && st.days[d0-1] && T(d0-1)==='off';
-      const contR = e===6 && st.days[d1+1] && T(d1+1)==='off';
+      const contL = c===0 && r>0 && rows[r-1][6] && T(prevD(d0), st)==='off';
+      const contR = e===6 && r<rows.length-1 && rows[r+1][0] && T(nextD(d1), st)==='off';
       const xs = L.x0 + (c+.5)*L.colW - flat, xe = L.x0 + (e+.5)*L.colW + flat;
       const left = contL ? L.x0 : xs, right = contR ? L.x1 : xe;
       ctx.beginPath();
@@ -544,11 +586,13 @@ function render(target, fmtKey){
   const nb = textBox(ctx, '0123456789');
   rows.forEach((ds, r) => {
     const cy = L.rowsTop + r*L.rowH + B.numOff*S;
-    ds.forEach((d, c) => {
-      if (!d) return;
+    ds.forEach((s, c) => {
+      if (!s) return;
       const cx = L.x0 + (c+.5)*L.colW;
-      const info = st.days[d] || {type:'none', label:''};
-      const date = new Date(st.y, st.m-1, d);
+      const info = getInfo(s, st) || {type:'none', label:''};
+      const date = pIso(s), d = date.getDate();
+      const other = ymOf(s) !== mkey(st.y, st.m);
+      const numTxt = (mixed && d===1) || (other && s===firstCell) ? `${date.getMonth()+1}/${d}` : String(d);
       let col = look.black;
       if (c===0 || isHoliday(date)) col = look.red; else if (c===6) col = look.blue;
       if (info.type==='close'){
@@ -557,7 +601,7 @@ function render(target, fmtKey){
         ctx.strokeStyle = BASE.ring; ctx.lineWidth = B.ringW*S; ctx.beginPath(); ctx.arc(cx, cy, B.ringR*S, 0, Math.PI*2); ctx.stroke();
       } else if (info.type==='off') col = BASE.white;
       ctx.font = `${B.numSize*S}px ${fontStack(FONT.num)}`; ctx.textAlign = 'center';
-      ctx.fillStyle = col; fillTextSx(ctx, String(d), cx, cy + (nb.asc - nb.desc)/2, B.numSx);
+      ctx.fillStyle = col; fillTextSx(ctx, numTxt, cx, cy + (nb.asc - nb.desc)/2, B.numSx);
       // 공휴일 이름 (날짜 밑, Regular)
       const hn = holidayName(iso(date));
       if (hn){
@@ -640,12 +684,11 @@ function sizeStage(fmt){
 }
 
 function syncWeeks(){
-  const st = M(); const weeks = weeksOf(st);
+  const st = M(); const {weeks} = allWeeks(st);
+  const md = s => { const d = pIso(s); return `${d.getMonth()+1}/${d.getDate()}`; };
   const opt = (sel, val) => {
-    sel.innerHTML = '<option value="auto">자동</option>' + weeks.map((ds,i) => {
-      const d = ds.filter(Boolean); return `<option value="${i}">${i+1}주 (${st.m}/${d[0]}~${st.m}/${d[d.length-1]})</option>`;
-    }).join('');
-    sel.value = val;
+    sel.innerHTML = '<option value="auto">자동</option>' + weeks.map(w => `<option value="${w[0]}">${md(w[0])}~${md(w[6])}</option>`).join('');
+    const i = wIdx(val, allWeeks(st)); sel.value = i==null ? 'auto' : weeks[i][0];
   };
   opt($('w0'), st.w0); opt($('w1'), st.w1);
 }
@@ -713,27 +756,27 @@ function overlay(cls, r, c){
 
 let drag = null;
 function rowColOf(d){ const {rows} = lastLayout; for (let r=0;r<rows.length;r++){ const c = rows[r].indexOf(d); if (c>=0) return {r,c}; } return null; }
+function isoRange(a, b){ // a~b 사이 날짜들 (순서 무관)
+  const [x, y] = a<b ? [a,b] : [b,a]; const out = [];
+  for (let d = pIso(x); iso(d) <= y; d = addDays(d,1)) out.push(iso(d));
+  return out;
+}
 function showSel(a, b){
   clearOverlays('sel');
-  const [x, y] = a<b ? [a,b] : [b,a];
-  for (let d=x; d<=y; d++){ const p = rowColOf(d); if (p) overlay('sel', p.r, p.c); }
+  for (const s of isoRange(a, b)){ const p = rowColOf(s); if (p) overlay('sel', p.r, p.c); }
 }
 
 function applyOffRange(a, b){
-  const [x, y] = a<b ? [a,b] : [b,a];
+  const ds = isoRange(a, b);
   change(() => {
-    const st = M();
-    const allOff = (() => { for (let d=x; d<=y; d++) if (!st.days[d] || st.days[d].type!=='off') return false; return true; })();
-    if (allOff){ for (let d=x; d<=y; d++) delete st.days[d]; return; }
-    for (let d=x; d<=y; d++){
-      const old = st.days[d];
-      const hol = isHoliday(new Date(st.y, st.m-1, d));
-      st.days[d] = {type:'off', label: old && old.type==='off' ? old.label : (hol ? DEFAULT_LABEL.off : '')};
-    }
-    let has = false; for (let d=x; d<=y; d++) if (st.days[d].label) has = true;
-    if (!has){
-      let pick = x; for (let d=x; d<=y; d++){ if (!isWeekend(new Date(st.y, st.m-1, d))){ pick = d; break; } }
-      st.days[pick].label = DEFAULT_LABEL.off;
+    if (ds.every(s => T(s)==='off')){ ds.forEach(s => setInfo(s, null)); return; }
+    ds.forEach(s => {
+      const old = getInfo(s);
+      setInfo(s, {type:'off', label: old && old.type==='off' ? old.label : (isHoliday(pIso(s)) ? DEFAULT_LABEL.off : '')});
+    });
+    if (!ds.some(s => getInfo(s).label)){
+      const pick = ds.find(s => !isWeekend(pIso(s))) || ds[0];
+      getInfo(pick).label = DEFAULT_LABEL.off; setInfo(pick, getInfo(pick));
     }
   });
 }
@@ -741,10 +784,10 @@ function applyOffRange(a, b){
 /* 칸 편집 창 */
 let popDay = null;
 function openPop(d, ev){
-  popDay = d; const st = M(); const info = st.days[d] || {type:'none', label:''};
-  const date = new Date(st.y, st.m-1, d);
-  const hn = holidayName(iso(date));
-  $('popTitle').textContent = `${st.m}월 ${d}일 (${WD[date.getDay()]})${hn ? ' · '+hn : ''}`;
+  popDay = d; const info = getInfo(d) || {type:'none', label:''};
+  const date = pIso(d);
+  const hn = holidayName(d);
+  $('popTitle').textContent = `${date.getMonth()+1}월 ${date.getDate()}일 (${WD[date.getDay()]})${hn ? ' · '+hn : ''}`;
   $('popTypes').innerHTML = TYPES.map(t => `<button data-t="${t.k}" class="${info.type===t.k?'on':''}">${t.name}</button>`).join('');
   $('popLabel').value = info.label || '';
   $('popLabel').disabled = info.type==='none';
@@ -769,6 +812,15 @@ function bind(){
   $('nextM').onclick = () => { const st = M(); const d = new Date(st.y, st.m, 1); goMonth(d.getFullYear(), d.getMonth()+1); };
   $('w0').onchange = () => change(() => { M().w0 = $('w0').value; });
   $('w1').onchange = () => change(() => { M().w1 = $('w1').value; });
+  document.querySelectorAll('[data-wk]').forEach(btn => btn.onclick = () => change(() => {
+    const st = M(), k = btn.dataset.wk;
+    if (k==='auto'){ st.w0 = st.w1 = 'auto'; return; }
+    const {a, b, W} = shownWeeks(st), n = W.weeks.length;
+    let na = a, nb = b;
+    if (k==='a-') na = Math.max(0, a-1); if (k==='a+') na = Math.min(b, a+1);
+    if (k==='b-') nb = Math.max(a, b-1); if (k==='b+') nb = Math.min(n-1, b+1);
+    st.w0 = W.weeks[na][0]; st.w1 = W.weeks[nb][0];
+  }));
 
   $('title').oninput = () => change(() => { store.global.title = $('title').value; }, true);
   $('rough').onchange = () => change(() => { store.global.look.rough = $('rough').checked; });
@@ -846,12 +898,12 @@ function bind(){
   $('popTypes').onclick = e => {
     const t = e.target.dataset.t; if (!t || popDay===null) return;
     const d = popDay;
-    change(() => { const st = M(); if (t==='none') delete st.days[d]; else st.days[d] = {type:t, label:DEFAULT_LABEL[t]}; });
+    change(() => { setInfo(d, t==='none' ? null : {type:t, label:DEFAULT_LABEL[t]}); });
     [...$('popTypes').children].forEach(b => b.classList.toggle('on', b.dataset.t===t));
     $('popLabel').value = t==='none' ? '' : DEFAULT_LABEL[t]; $('popLabel').disabled = t==='none';
   };
-  $('popLabel').oninput = () => { const d = popDay; if (d===null) return; change(() => { const st = M(); if (st.days[d]) st.days[d].label = $('popLabel').value; }, true); };
-  $('popDefault').onclick = () => { const d = popDay; const st = M(); if (d===null || !st.days[d]) return; change(() => { st.days[d].label = DEFAULT_LABEL[st.days[d].type]; }); $('popLabel').value = st.days[d].label; };
+  $('popLabel').oninput = () => { const d = popDay; if (d===null) return; change(() => { const i = getInfo(d); if (i){ i.label = $('popLabel').value; setInfo(d, i); } }, true); };
+  $('popDefault').onclick = () => { const d = popDay; if (d===null || !getInfo(d)) return; change(() => { const i = getInfo(d); i.label = DEFAULT_LABEL[i.type]; setInfo(d, i); }); $('popLabel').value = getInfo(d).label; };
   $('popClose').onclick = closePop;
   document.addEventListener('pointerdown', e => { if ($('pop').style.display==='block' && !$('pop').contains(e.target) && e.target !== cv) closePop(); });
 
