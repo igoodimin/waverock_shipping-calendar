@@ -113,6 +113,8 @@
         <button class="small" data-wk="b+" title="끝을 1주 뒤로">뒤로 1주 ▶</button>
       </div>
       <div class="row wk"><button class="small" data-wk="auto">자동으로</button></div>
+      <label class="f">다른 달 진하기 <span id="otherStrV"></span></label>
+      <input type="range" id="otherStr" min="0.2" max="1" step="0.05" style="width:100%">
       <div class="row"><label><input type="checkbox" id="otherBg"> 다른 달 칸 회색 배경</label></div>
     </section>
 
@@ -229,14 +231,15 @@ const B = {
   truckW:203, numSize:100, numSx:0.89, headSize:96, headSx:0.91, headDx:-10, labelSize:58, holSize:42, holOff:128, titleSize:137, titleDx:-38, textSize:67.5, textGlyphH:66,
 };
 const BASE = {bg:'#f5f5f5', grid:'#dcdcdc', ring:'#a7a7a7', headText:'#ecebe6', white:'#ffffff', lift:21};
-const LOOK_DEFAULT = {red:'#f72323', blue:'#00b7ff', black:'#000000', tex:1, rough:true, otherBg:false};
+const LOOK_DEFAULT = {red:'#f72323', blue:'#00b7ff', black:'#000000', tex:1, rough:true, otherBg:false, otherStr:0.65};
 const TRUCK_PATH = 'M62.79,9.68h11.62s14.71,0,14.71,0c.64,0,1.17-.53,1.17-1.17v-.52c0-.64-.53-1.17-1.17-1.17h-30.85s-.04,0-.06,0h-.08c-.64,0-1.17-.53-1.17-1.17s.53-1.17,1.17-1.17h16.28s6.34,0,6.34,0c.64,0,1.17-.53,1.17-1.17v-.52c0-.64-.53-1.17-1.17-1.17h-6.34V0H23.23s.27,8.91.14,8.78h-12.02L0,19.72v13.91l1.76,1.89h2.17c0-.07-.01-.13-.01-.2,0-4.14,3.36-7.5,7.5-7.5s7.5,3.36,7.5,7.5c0,.07,0,.13-.01.2h34.12c0-.07-.01-.13-.01-.2,0-4.14,3.36-7.5,7.5-7.5s7.5,3.36,7.5,7.5c0,.07,0,.13-.01.2h4.54l1.89-1.89v-11.2h-9.19c-.64,0-1.17-.53-1.17-1.17s.53-1.17,1.17-1.17h9.19s14.71,0,14.71,0c.64,0,1.17-.53,1.17-1.17v-.52c0-.64-.53-1.17-1.17-1.17h-29.04c-.61-.03-1.11-.54-1.11-1.16s.53-1.17,1.17-1.17h14.26s7.62,0,7.62,0c.64,0,1.17-.53,1.17-1.17v-.52c0-.64-.53-1.17-1.17-1.17h-19.31c-.61-.03-1.11-.54-1.11-1.16s.53-1.17,1.17-1.17ZM20.93,19.45H5.27l6.75-7.16h8.91v7.16Z';
-// 다른 달 날짜 칸: 채도(sat 0~1, 0이면 회색)와 밝기(light 0~1, 배경색 쪽으로 섞는 정도), 회색 칸 배경색(cellBg, '다른 달 칸 회색 배경'을 켰을 때)
+// 다른 달 날짜 칸: 채도(sat 0~1, 0이면 회색)와 밝기(light 0~1, 배경색 쪽으로 섞는 정도. 화면의 '다른 달 진하기' = 1 - light), 회색 칸 배경색(cellBg, '다른 달 칸 회색 배경'을 켰을 때)
 const OTHER_LOOK = {sat:1, light:0.35, cellBg:'#ebebeb'};
 function muteColor(hex){
   const n = parseInt(hex.slice(1), 16), c = [n>>16 & 255, n>>8 & 255, n & 255];
   const g = 0.299*c[0] + 0.587*c[1] + 0.114*c[2], bg = 245;
-  return '#' + c.map(v => { v = g + (v-g)*OTHER_LOOK.sat; v = v + (bg-v)*OTHER_LOOK.light; return pad2h(Math.round(v)); }).join('');
+  const str = store.global.look.otherStr, light = str==null ? OTHER_LOOK.light : 1 - str;
+  return '#' + c.map(v => { v = g + (v-g)*OTHER_LOOK.sat; v = v + (bg-v)*light; return pad2h(Math.round(v)); }).join('');
 }
 const pad2h = v => Math.max(0, Math.min(255, v)).toString(16).padStart(2,'0');
 const TRUCK_VB = {w:90.29, h:41.98};
@@ -742,6 +745,7 @@ function syncForm(){
     $('ym').value = mkey(st.y, st.m); }
   $('title').value = g.title;
   $('rough').checked = g.look.rough; $('otherBg').checked = !!g.look.otherBg;
+  $('otherStr').value = g.look.otherStr; $('otherStrV').textContent = Math.round(g.look.otherStr*100)+'%';
   $('cRed').value = g.look.red; $('cBlue').value = g.look.blue; $('cBlack').value = g.look.black;
   $('tex').value = g.look.tex; $('texV').textContent = Math.round(g.look.tex*100)+'%';
   [...$('tabs').children].forEach(b => b.classList.toggle('on', b.dataset.k === g.fmt));
@@ -841,6 +845,7 @@ function bind(){
 
   $('title').oninput = () => change(() => { store.global.title = $('title').value; }, true);
   $('rough').onchange = () => change(() => { store.global.look.rough = $('rough').checked; });
+  $('otherStr').oninput = () => change(() => { store.global.look.otherStr = +$('otherStr').value; $('otherStrV').textContent = Math.round(+$('otherStr').value*100)+'%'; }, true);
   $('otherBg').onchange = () => change(() => { store.global.look.otherBg = $('otherBg').checked; });
 
   $('autoLines').onchange = () => change(() => { M().autoLines = $('autoLines').checked; });
