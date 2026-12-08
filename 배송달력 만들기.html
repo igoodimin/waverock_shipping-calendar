@@ -194,7 +194,7 @@ const WD = ['일','월','화','수','목','금','토'];
 const WD_EN = ['SUN','MON','TUE','WED','THU','FRI','SAT'];
 const TYPES = [
   {k:'none',  name:'없음',     label:''},
-  {k:'close', name:'배송마감', label:'오후2시\n배송마감'},
+  {k:'close', name:'배송마감', label:'오후1시\n배송마감'},
   {k:'resume',name:'배송재개', label:'배송재개'},
   {k:'off',   name:'배송휴무', label:'배송휴무'},
 ];
@@ -295,8 +295,8 @@ function newMonth(y, m){
   return st;
 }
 function M(){ return store.months[store.cur]; }
-/* 예전 저장본의 '주문마감' 글자를 '배송마감'으로 바꾸기 */
-function fixLabels(){ Object.values(store.months).forEach(mo => Object.values(mo.days || {}).forEach(d => { if (d && typeof d.label==='string') d.label = d.label.replace(/주문마감/g, '배송마감'); })); }
+/* 예전 저장본의 '주문마감'을 '배송마감'으로, 예전 기본값 '오후2시'를 지금 기본값으로 바꾸기 */
+function fixLabels(){ Object.values(store.months).forEach(mo => Object.values(mo.days || {}).forEach(d => { if (d && typeof d.label==='string') { d.label = d.label.replace(/주문마감/g, '배송마감'); if (d.label==='오후2시\n배송마감') d.label = DEFAULT_LABEL.close; } })); }
 function ensureMonth(y, m){
   const k = mkey(y,m);
   if (!store.months[k]) store.months[k] = newMonth(y,m);
