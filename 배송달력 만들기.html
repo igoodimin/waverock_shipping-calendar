@@ -556,6 +556,8 @@ function render(target, fmtKey){
   const prevD = s => iso(addDays(pIso(s), -1)), nextD = s => iso(addDays(pIso(s), 1));
   const firstCell = rows.flat().find(Boolean);
   const mixed = rows.flat().some(x => x && ymOf(x)!==mkey(st.y, st.m));
+  const OTHER_ALPHA = 0.4; // 다른 달 날짜 진하기
+  const isOther = x => ymOf(x) !== mkey(st.y, st.m);
   const barH = B.barH*S, capR = barH/2, flat = B.barFlat*S;
   ctx.fillStyle = look.red;
   rows.forEach((ds, r) => {
@@ -563,13 +565,15 @@ function render(target, fmtKey){
     let c = 0;
     while (c < 7){
       if (!ds[c] || T(ds[c], st) !== 'off'){ c++; continue; }
-      let e = c; while (e+1<7 && ds[e+1] && T(ds[e+1], st)==='off') e++;
+      // 이번 달·다른 달이 바뀌는 곳에서 막대를 나눠 진하기를 다르게
+      let e = c; while (e+1<7 && ds[e+1] && T(ds[e+1], st)==='off' && isOther(ds[e+1])===isOther(ds[c])) e++;
       const d0 = ds[c], d1 = ds[e];
-      // 주를 넘어 이어지면 그쪽 끝은 각지게
-      const contL = c===0 && r>0 && rows[r-1][6] && T(prevD(d0), st)==='off';
-      const contR = e===6 && r<rows.length-1 && rows[r+1][0] && T(nextD(d1), st)==='off';
+      // 이어지는 쪽 끝은 각지게 (주를 넘거나 달이 바뀌는 곳)
+      const contL = c===0 ? (r>0 && rows[r-1][6] && T(prevD(d0), st)==='off') : (ds[c-1] && T(ds[c-1], st)==='off');
+      const contR = e===6 ? (r<rows.length-1 && rows[r+1][0] && T(nextD(d1), st)==='off') : (ds[e+1] && T(ds[e+1], st)==='off');
       const xs = L.x0 + (c+.5)*L.colW - flat, xe = L.x0 + (e+.5)*L.colW + flat;
-      const left = contL ? L.x0 : xs, right = contR ? L.x1 : xe;
+      const left = contL ? L.x0 + c*L.colW : xs, right = contR ? L.x0 + (e+1)*L.colW : xe;
+      ctx.globalAlpha = isOther(d0) ? OTHER_ALPHA : 1;
       ctx.beginPath();
       if (contL) { ctx.moveTo(left, cy-capR); } else { ctx.moveTo(left, cy-capR); }
       ctx.lineTo(right, cy-capR);
@@ -577,6 +581,7 @@ function render(target, fmtKey){
       ctx.lineTo(left, cy+capR);
       if (contL) { ctx.lineTo(left, cy-capR); } else { ctx.arc(left, cy, capR, Math.PI/2, Math.PI*1.5); }
       ctx.closePath(); ctx.fill();
+      ctx.globalAlpha = 1;
       c = e+1;
     }
   });
@@ -593,6 +598,7 @@ function render(target, fmtKey){
       const date = pIso(s), d = date.getDate();
       const other = ymOf(s) !== mkey(st.y, st.m);
       const numTxt = (mixed && d===1) || (other && s===firstCell) ? `${date.getMonth()+1}/${d}` : String(d);
+      ctx.globalAlpha = other ? OTHER_ALPHA : 1;
       let col = look.black;
       if (c===0 || isHoliday(date)) col = look.red; else if (c===6) col = look.blue;
       if (info.type==='close'){
@@ -624,6 +630,8 @@ function render(target, fmtKey){
       }
     });
   });
+
+  ctx.globalAlpha = 1;
 
   // 하단 선
   ctx.fillStyle = look.black;
